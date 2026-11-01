@@ -69,3 +69,211 @@ Bagian yang **tidak boleh** mengakses `BuildContext`/Riverpod: `firebaseMessagin
 4. **Keamanan Kredensial**: Tidak ada hardcoded secret, token JWT disimpan di Keystore/Keychain (`FlutterSecureStorage`), dan token FCM selalu disensor melalui `maskToken(...)`.
 
 *(Detail selengkapnya dan tabel uji pengujian dapat dilihat di [docs/soal_dan_jawaban.md](soal_dan_jawaban.md)).*
+
+---
+
+## 7. Penjelasan Kode (Output AI)
+
+### `push_service.dart`
+
+#### Konstanta & Variabel Global
+
+```dart
+const topicPengumuman = 'pengumuman-kampus';
+```
+Nama topik broadcast ke semua mahasiswa sekaligus — seperti "grup kelas" di WhatsApp.
+
+```dart
+const _channel = AndroidNotificationChannel(
+  'pengumuman',
+  'Pengumuman Kampus',
+  importance: Importance.high,  // agar banner heads-up muncul di atas layar
+);
+```
+🟢 **Android only.** Channel wajib ada di Android 8+. `Importance.high` = banner pop-up.
+Di iOS tidak perlu channel, sistem iOS atur sendiri.
+
+```dart
+String maskToken(String? token) { ... }
+```
+Sensor token: hanya tampilkan 12 karakter pertama + `...` agar tidak bocor ke log atau layar.
+Contoh: `fXYZ_abc1234...`
+
+---
+
+#### Background Handler ⛔ TIDAK BOLEH akses BuildContext
+
+```dart
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // ❌ Jangan akses BuildContext / Navigator / Riverpod di sini
+  debugPrint('[FCM] background message id=${message.messageId}');
+}
+```
+
+| Poin | Penjelasan |
+|---|---|
+| `@pragma('vm:entry-point')` | Mencegah kompilator menghapus fungsi ini saat optimasi kode (tree-shaking) |
+| Fungsi top-level (bukan method kelas) | Saat background, Flutter tidak membuat objek kelas apapun — sistem langsung panggil nama fungsinya |
+| Tidak boleh akses `BuildContext` | Berjalan di isolate terpisah — tidak ada widget tree, tidak ada router, tidak ada provider |
+
+Navigasi baru boleh dilakukan **saat user klik banner**, bukan saat pesan diterima.
+
+---
+
+#### Izin Notifikasi
+
+```dart
+Future<bool> requestNotificationPermission() async {
+  final settings = await FirebaseMessaging.instance.requestPermission(...);
+  return settings.authorizationStatus == AuthorizationStatus.authorized || ...
+}
+```
+
+| Platform | Perilaku |
+|---|---|
+| 🟢 Android 13+ | Muncul popup dialog izin |
+| 🍎 iOS | Muncul popup dialog sistem Apple |
+| 🟡 Android ≤ 12 | Otomatis diizinkan, tidak ada popup |
+
+---
+
+#### Inisialisasi Local Notifications
+
+```dart
+const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+```
+🟢 **Android only.** Mengatur ikon notifikasi dari ikon aplikasi.
+
+```dart
+const ios = DarwinInitializationSettings(
+  requestAlertPermission: false, // izin sudah diminta lewat Firebase
+  ...
+);
+```
+🍎 **iOS only.** Di-set `false` semua karena izin sudah diminta sebelumnya — tidak perlu dua kali.
+
+```dart
+onDidReceiveNotificationResponse: (response) {
+  final route = response.payload;
+  if (route != null) _goOrQueue(route);
+},
+```
+Handler klik banner lokal (foreground) → navigasi ke halaman sesuai payload.
+
+```dart
+await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+  alert: false, badge: true, sound: false,
+);
+```
+🍎 **iOS only.** Matikan banner otomatis dari FCM saat foreground agar tidak muncul **banner ganda**
+(satu dari sistem + satu dari local notification Flutter).
+
+```dart
+final launch = await _local.getNotificationAppLaunchDetails();
+if (launch?.didNotificationLaunchApp ?? false) {
+  pendingDeepLink = launch!.notificationResponse?.payload;
+}
+```
+Cek apakah aplikasi dibuka dari klik banner (bukan ikon biasa). Jika ya, simpan rute tujuan
+di `pendingDeepLink` untuk diproses setelah router siap — menangani kasus **terminated**.
+
+---
+
+#### Token Lifecycle (getToken + onTokenRefresh)
+
+```dart
+final token = await FirebaseMessaging.instance.getToken();
+if (token != null) await handle(token);
+```
+Ambil token FCM saat pertama login/install → "alamat HP" untuk dikirim notifikasi.
+
+```dart
+_tokenRefreshSub = FirebaseMessaging.instance.onTokenRefresh.listen(handle);
+```
+Pantau perubahan token secara real-time. Token bisa berubah sewaktu-waktu (reinstall, clear data,
+rotasi keamanan). Kalau diabaikan → backend kirim ke token lama → notifikasi tidak pernah sampai.
+
+```dart
+// Di push_provider.dart
+await dio.post('/devices', data: {
+  'fcm_token': token,
+  'platform': Platform.isIOS ? 'ios' : 'android',
+});
+```
+Token dikirim lewat **body POST HTTPS** (bukan URL/query string) → tidak tampil di log server.
+
+---
+
+#### Tiga State Aplikasi
+
+**Foreground** (aplikasi sedang terbuka):
+```dart
+FirebaseMessaging.onMessage.listen((message) async {
+  await _local.show(id: ..., title: ..., body: ..., payload: route);
+});
+```
+Banner tidak muncul otomatis → wajib tampilkan manual lewat `_local.show(...)` dengan
+`Importance.high` agar muncul sebagai banner pop-up heads-up.
+
+**Background** (aplikasi diminimize):
+```dart
+FirebaseMessaging.onMessageOpenedApp.listen((message) {
+  go(routeFromMessage(message.data));
+});
+```
+Banner sistem sudah muncul otomatis. Kita hanya tangani kliknya → navigasi langsung.
+
+**Terminated** (aplikasi mati total):
+```dart
+final initial = await FirebaseMessaging.instance.getInitialMessage();
+if (initial != null) go(routeFromMessage(initial.data));
+```
+Dipanggil **setelah `runApp`** agar GoRouter sudah siap menerima navigasi.
+
+**Antrian deep link** (pencegah race condition):
+```dart
+void _goOrQueue(String route) {
+  if (_navigate != null) {
+    _navigate!(route);       // router siap → navigasi langsung
+  } else {
+    pendingDeepLink = route; // router belum siap → simpan dulu
+  }
+}
+```
+Mencegah payload hilang jika banner diklik sebelum router selesai diinisialisasi.
+
+---
+
+### `route_parser.dart`
+
+```dart
+String routeFromMessage(Map<String, dynamic> data) {
+  final raw = data['route'];            // 1. cek field 'route'
+  if (raw is String && raw.trim().isNotEmpty) {
+    return raw.startsWith('/') ? raw : '/$raw'; // pastikan ada leading slash
+  }
+  final id = data['id'];               // 2. cek field 'id'
+  if (id is String && id.isNotEmpty) return Routes.announcementOf(id);
+  return Routes.home;                  // 3. fallback ke halaman utama
+}
+```
+Fungsi murni penerjemah payload FCM → rute GoRouter. Dibuat terpisah agar bisa di-unit test
+tanpa menyentuh Firebase.
+
+---
+
+### Urutan Startup di `main.dart`
+
+```
+1. WidgetsFlutterBinding.ensureInitialized()  ← Flutter engine siap
+2. Firebase.initializeApp()                   ← sambung ke Firebase
+3. registerBackgroundHandler()                ← daftar background handler (SEBELUM runApp)
+4. initLocalNotifications()                   ← siapkan local notification
+5. runApp(...)                                ← tampilkan aplikasi
+6. listenForeground(router.go)                ← pasang listener foreground
+7. handleTerminated(router.go)                ← tangani klik terminated (SETELAH runApp)
+```
+
+> `registerBackgroundHandler` harus **sebelum** `runApp` agar sistem bisa mendaftarkan isolate background.
+> `handleTerminated` harus **setelah** `runApp` agar GoRouter sudah terbentuk.

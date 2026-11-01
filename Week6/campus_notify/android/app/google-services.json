@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1025997818046",
+    "project_id": "week6-7d9bd",
+    "storage_bucket": "week6-7d9bd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1025997818046:android:6ad02f56c2e36058baf6ef",
+        "android_client_info": {
+          "package_name": "id.ac.polinema.campus_notify"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDUxnhuMF5TXgXQDf7LFGn0zdd-SPnR0zw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

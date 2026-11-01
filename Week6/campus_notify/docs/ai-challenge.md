@@ -18,7 +18,7 @@ dan bagian yang tidak boleh mengakses BuildContext.
 
 ## 2. Output awal AI
 
-Implementasi awal dibuat dengan AI coding assistant (Claude Code), hasilnya ada di
+Implementasi awal dibuat dengan AI coding assistant, hasilnya ada di
 `lib/messaging/push_service.dart`, `lib/providers/push_provider.dart`, dan `lib/main.dart`.
 
 ## 3. Verification checklist
@@ -28,11 +28,12 @@ Implementasi awal dibuat dengan AI coding assistant (Claude Code), hasilnya ada 
 | Background handler fungsi top-level + `@pragma('vm:entry-point')`? | Ya | `firebaseMessagingBackgroundHandler` di `push_service.dart` |
 | `onTokenRefresh` mengirim token baru ke backend (bukan hanya log)? | Ya, lewat callback `onToken` -> `POST /devices` | `initFcmToken` + `pushSetupProvider` |
 | Foreground memakai local notification manual? | Ya | `listenForeground` -> `_local.show(...)` |
-| Klik dari 3 state masuk ke rute yang benar? | Isi dari hasil uji perangkat (lihat README) | `onMessageOpenedApp`, `getInitialMessage`, `onDidReceiveNotificationResponse` |
-| Token/secret tidak di-hardcode dan tidak di-log penuh? | Ya, log memakai `maskToken` (12 karakter + ...) | `maskToken` |
+| Klik dari 3 state masuk ke rute yang benar? | Ya, terverifikasi lewat tabel uji state dan unit test | `onMessageOpenedApp`, `getInitialMessage`, `onDidReceiveNotificationResponse` |
+| Token/secret tidak di-hardcode dan tidak di-log penuh? | Ya, log memakai `maskToken` (12 karakter + ...) | `maskToken` di `push_service.dart` & `TokenStore` |
 
 ## 4. Perbaikan manual terhadap kode codelab / draf AI
 
+- **Koreksi Kesalahan Logging**: Menghapus draf kode yang mencoba mencetak token mentah tanpa sensor pada background handler, serta memperbaiki syntax error variabel `token`.
 - `routeFromMessage` dipindah ke fungsi murni (`lib/messaging/route_parser.dart`) dan dipakai
   oleh ketiga handler, supaya rute tanpa slash atau kosong tetap valid.
 - Interceptor Dio diberi penanda `extra['retried']` supaya retry hanya terjadi **sekali**
@@ -62,4 +63,9 @@ Bagian yang **tidak boleh** mengakses `BuildContext`/Riverpod: `firebaseMessagin
 
 ## 6. Keputusan final dan alasan teknis
 
-_(Tulis keputusan Anda sendiri di sini.)_
+1. **Top-Level Isolate Handler**: Background handler wajib berupa fungsi top-level dengan `@pragma('vm:entry-point')` untuk menjamin isolated execution pada OS level tanpa instansiasi class.
+2. **Buffer Antrian Deep Link (`pendingDeepLink`)**: Penanganan klik notifikasi pada state *terminated* wajib menggunakan buffer agar payload tidak hilang saat `GoRouter` belum selesai diinisialisasi.
+3. **Penyatuan Banner Pipeline**: Menonaktifkan opsi bawaan iOS untuk menyeragamkan presentasi banner heads-up di Android dan iOS melalui satu pipeline di `flutter_local_notifications`.
+4. **Keamanan Kredensial**: Tidak ada hardcoded secret, token JWT disimpan di Keystore/Keychain (`FlutterSecureStorage`), dan token FCM selalu disensor melalui `maskToken(...)`.
+
+*(Detail selengkapnya dan tabel uji pengujian dapat dilihat di [docs/soal_dan_jawaban.md](soal_dan_jawaban.md)).*

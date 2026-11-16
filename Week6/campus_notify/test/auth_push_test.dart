@@ -1,9 +1,11 @@
-import 'package:campus_notify/data/api_errors.dart';
-import 'package:campus_notify/data/auth_repository.dart';
+import 'package:campus_notify/core/network/api_errors.dart';
+import 'package:campus_notify/features/auth/data/repositories/auth_repository_impl.dart';
+import 'package:campus_notify/features/auth/data/sources/token_store.dart';
+import 'package:campus_notify/features/auth/domain/entities/auth_session.dart';
+import 'package:campus_notify/features/auth/domain/repositories/i_auth_repository.dart';
+import 'package:campus_notify/features/auth/presentation/providers/auth_provider.dart';
 import 'package:campus_notify/messaging/push_service.dart';
 import 'package:campus_notify/messaging/route_parser.dart';
-import 'package:campus_notify/providers/auth_provider.dart';
-import 'package:campus_notify/data/token_store.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +27,17 @@ class FakeTokenStore extends TokenStore {
   Future<String?> readRefresh() async => refresh;
   @override
   Future<void> clear() async => access = refresh = null;
+}
+
+/// Implementasi palsu IAuthRepository untuk pengujian.
+class FakeAuthRepository implements IAuthRepository {
+  @override
+  Future<AuthSession> login({required String email, required String password}) =>
+      AuthRepositoryImpl().login(email: email, password: password);
+
+  @override
+  Future<String> refresh(String refreshToken) =>
+      AuthRepositoryImpl().refresh(refreshToken);
 }
 
 void main() {
@@ -91,7 +104,7 @@ void main() {
     final store = FakeTokenStore()..refresh = '';
     final needsLogin = (store.refresh ?? '').isEmpty;
     expect(needsLogin, isTrue);
-    expect(() => AuthRepository().refresh(''), throwsException);
+    expect(() => AuthRepositoryImpl().refresh(''), throwsException);
   });
 
   test('friendlyErrorMessage memetakan 401 dan timeout', () {

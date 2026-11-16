@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'features/announcements/presentation/pages/announcement_page.dart';
+import 'features/announcements/presentation/pages/home_page.dart';
+import 'features/announcements/presentation/providers/push_provider.dart';
+import 'features/auth/presentation/pages/login_page.dart';
+import 'features/auth/presentation/providers/auth_provider.dart';
 import 'messaging/push_service.dart';
-import 'pages/announcement_page.dart';
-import 'pages/home_page.dart';
-import 'pages/login_page.dart';
-import 'providers/auth_provider.dart';
-import 'providers/push_provider.dart';
 import 'routes.dart';
 
 Future<void> main() async {

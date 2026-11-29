@@ -77,6 +77,19 @@ dibangun sekaligus sebagai kumpulan child. Saat ini daftar masih berisi tiga ID 
 Pagination dan optimasi gambar belum diterapkan karena project belum memiliki sumber data
 pengumuman maupun URL gambar; keduanya perlu disesuaikan dengan kontrak backend yang nyata.
 
+## Optimasi jaringan dan cache
+
+`GET` dapat diulang maksimal dua kali dengan jeda bertahap jika terjadi timeout atau gangguan
+koneksi; request selain `GET` tidak diulang untuk menghindari pengiriman ganda. Tes API pada
+panel debug memakai cache memori selama dua menit. Jika jaringan gagal setelah respons pernah
+tersimpan, UI memberi label bahwa hasil berasal dari cache offline. Cache hanya menyimpan
+respons sukses JSON, dipisah berdasarkan URL dan token sesi, dibatasi 50 entri, serta
+maksimal 5 MB; cache ini juga menghormati `Cache-Control: no-store`. Data hanya tersimpan
+selama proses aplikasi berjalan.
+
+Base URL API masih placeholder (`example-campus-api.test`), sehingga koneksi nyata memerlukan
+backend yang valid.
+
 ## Matriks pengujian tiga app state
 
 Payload: `docs/fcm-payload.json` (notification + `data.route=/pengumuman/3`).

@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_errors.dart';
+import '../../../../core/network/network_optimization_interceptors.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../messaging/push_service.dart';
 import 'dart:io' show Platform;
@@ -14,7 +16,9 @@ final firebaseReadyProvider = Provider<bool>((ref) => false);
 enum PushStatus { firebaseNotConfigured, permissionDenied, ready }
 
 final pushSetupProvider = FutureProvider<PushStatus>((ref) async {
-  if (!ref.watch(firebaseReadyProvider)) return PushStatus.firebaseNotConfigured;
+  if (!ref.watch(firebaseReadyProvider)) {
+    return PushStatus.firebaseNotConfigured;
+  }
 
   final granted = await requestNotificationPermission();
   if (!granted) return PushStatus.permissionDenied;
@@ -46,8 +50,22 @@ class CheckApiNotifier extends AsyncNotifier<String?> {
   Future<void> check() async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
-      await ref.read(apiClientProvider).get('/announcements');
-      return 'Berhasil';
+      final response = await ref.read(apiClientProvider).get(
+        '/announcements',
+        options: Options(
+          extra: {
+            GetResponseCacheInterceptor.cacheTtlExtraKey:
+                const Duration(minutes: 2),
+          },
+        ),
+      );
+      return switch (
+        response.extra[GetResponseCacheInterceptor.responseSourceExtraKey]
+      ) {
+        GetResponseSource.memoryCache => 'Berhasil (cache)',
+        GetResponseSource.staleMemoryCache => 'Berhasil (cache offline)',
+        _ => 'Berhasil',
+      };
     });
   }
 }
@@ -58,4 +76,3 @@ String checkApiMessage(AsyncValue<String?> state) => state.when(
       loading: () => 'Memanggil API...',
       error: (e, _) => friendlyErrorMessage(e),
     );
-

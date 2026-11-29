@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import 'network_optimization_interceptors.dart';
+
 /// Callback untuk membaca access token saat ini dari penyimpanan aman.
 typedef AccessTokenReader = Future<String?> Function();
 
@@ -66,7 +68,9 @@ Dio buildApiClient({
       handler.next(e);
     },
   ));
+  dio.interceptors
+    ..add(GetRetryInterceptor(dio))
+    ..add(GetResponseCacheInterceptor());
 
   return dio;
 }
-

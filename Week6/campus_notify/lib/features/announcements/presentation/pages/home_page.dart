@@ -8,6 +8,8 @@ import '../../../../routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/push_provider.dart';
 
+const _announcementIds = ['1', '2', '3'];
+
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -24,30 +26,25 @@ class HomePage extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
+      body: ListView.builder(
         padding: const EdgeInsets.all(16),
-        children: [
-          const _AnnouncementList(),
-          const SizedBox(height: 16),
-          Text('Debug', style: Theme.of(context).textTheme.titleMedium),
-          const _DebugPanel(),
-        ],
+        itemCount: _announcementIds.length + 3,
+        itemBuilder: (context, index) {
+          if (index < _announcementIds.length) {
+            return _AnnouncementTile(id: _announcementIds[index]);
+          }
+          if (index == _announcementIds.length) {
+            return const SizedBox(height: 16);
+          }
+          if (index == _announcementIds.length + 1) {
+            return Text(
+              'Debug',
+              style: Theme.of(context).textTheme.titleMedium,
+            );
+          }
+          return const _DebugPanel();
+        },
       ),
-    );
-  }
-}
-
-class _AnnouncementList extends StatelessWidget {
-  const _AnnouncementList();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Column(
-      children: [
-        _AnnouncementTile(id: '1'),
-        _AnnouncementTile(id: '2'),
-        _AnnouncementTile(id: '3'),
-      ],
     );
   }
 }

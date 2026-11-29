@@ -70,6 +70,13 @@ dengan `select`, sehingga perubahan state hanya membangun ulang bagian UI yang m
 State toggle topik juga diisolasi pada widgetnya sendiri; daftar pengumuman menggunakan
 widget `const` agar tetap stabil ketika panel debug berubah.
 
+## Lazy loading daftar
+
+Beranda menggunakan `ListView.builder` agar item daftar dibuat saat diperlukan, bukan
+dibangun sekaligus sebagai kumpulan child. Saat ini daftar masih berisi tiga ID contoh.
+Pagination dan optimasi gambar belum diterapkan karena project belum memiliki sumber data
+pengumuman maupun URL gambar; keduanya perlu disesuaikan dengan kontrak backend yang nyata.
+
 ## Matriks pengujian tiga app state
 
 Payload: `docs/fcm-payload.json` (notification + `data.route=/pengumuman/3`).

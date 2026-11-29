@@ -62,6 +62,14 @@ flutter test
 Test mencakup parsing route, masking token, login/logout via provider, pemetaan error,
 serta interceptor Dio (401 -> refresh sekali -> retry; refresh gagal -> sesi dibersihkan).
 
+## Optimasi rebuild widget
+
+Beranda memisahkan daftar pengumuman yang statis dari panel debug. Status FCM, kesiapan
+toggle topik, tombol tes API, dan pesan hasil API berlangganan ke state Riverpod masing-masing
+dengan `select`, sehingga perubahan state hanya membangun ulang bagian UI yang membutuhkan.
+State toggle topik juga diisolasi pada widgetnya sendiri; daftar pengumuman menggunakan
+widget `const` agar tetap stabil ketika panel debug berubah.
+
 ## Matriks pengujian tiga app state
 
 Payload: `docs/fcm-payload.json` (notification + `data.route=/pengumuman/3`).

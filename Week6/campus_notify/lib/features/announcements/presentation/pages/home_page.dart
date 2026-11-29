@@ -8,36 +8,11 @@ import '../../../../routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/push_provider.dart';
 
-class HomePage extends ConsumerStatefulWidget {
+class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
   @override
-  ConsumerState<HomePage> createState() => _HomePageState();
-}
-
-class _HomePageState extends ConsumerState<HomePage> {
-  bool _subscribed = true;
-
-  Future<void> _toggleTopic(bool value) async {
-    try {
-      value ? await subscribeTopic() : await unsubscribeTopic();
-      setState(() => _subscribed = value);
-    } catch (e) {
-      _snack('Gagal ubah langganan: ${friendlyErrorMessage(e)}');
-    }
-  }
-
-  void _snack(String text) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(text)));
-
-  @override
-  Widget build(BuildContext context) {
-    final push = ref.watch(pushSetupProvider);
-    final ready = push.value == PushStatus.ready;
-
-    // ✅ State API dikelola oleh CheckApiNotifier — build() bebas dari logika bisnis.
-    final apiCheck = ref.watch(checkApiProvider);
-
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pengumuman Kampus'),
@@ -52,74 +27,188 @@ class _HomePageState extends ConsumerState<HomePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          for (final id in ['1', '2', '3'])
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.campaign_outlined),
-                title: Text('Pengumuman #$id'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push(Routes.announcementOf(id)),
-              ),
-            ),
+          const _AnnouncementList(),
           const SizedBox(height: 16),
           Text('Debug', style: Theme.of(context).textTheme.titleMedium),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Status FCM: ${push.when(
-                    data: (s) => switch (s) {
-                      PushStatus.ready => 'siap',
-                      PushStatus.permissionDenied => 'izin notifikasi ditolak',
-                      PushStatus.firebaseNotConfigured =>
-                        'Firebase belum dikonfigurasi',
-                    },
-                    loading: () => 'menyiapkan...',
-                    error: (e, _) => 'gagal: ${friendlyErrorMessage(e)}',
-                  )}'),
-                  const SizedBox(height: 4),
-                  // Token ditampilkan terpotong: jangan pernah tampil penuh.
-                  ValueListenableBuilder<String?>(
-                    valueListenable: latestFcmToken,
-                    builder: (_, token, _) =>
-                        Text('FCM token: ${maskToken(token)}'),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Topik $topicPengumuman'),
-                    value: _subscribed,
-                    onChanged: ready ? _toggleTopic : null,
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => ref.invalidate(pushSetupProvider),
-                        child: const Text('Ulangi setup FCM'),
-                      ),
-                      // ✅ Widget cukup trigger notifier — tidak ada Dio di sini.
-                      OutlinedButton(
-                        onPressed: apiCheck.isLoading
-                            ? null
-                            : () =>
-                                ref.read(checkApiProvider.notifier).check(),
-                        child: const Text('Tes API (401/offline)'),
-                      ),
-                    ],
-                  ),
-                  if (!apiCheck.isLoading && checkApiMessage(apiCheck).isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text('API: ${checkApiMessage(apiCheck)}'),
-                  ],
-                ],
-              ),
-            ),
-          ),
+          const _DebugPanel(),
         ],
       ),
     );
   }
 }
 
+class _AnnouncementList extends StatelessWidget {
+  const _AnnouncementList();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      children: [
+        _AnnouncementTile(id: '1'),
+        _AnnouncementTile(id: '2'),
+        _AnnouncementTile(id: '3'),
+      ],
+    );
+  }
+}
+
+class _AnnouncementTile extends StatelessWidget {
+  const _AnnouncementTile({required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.campaign_outlined),
+        title: Text('Pengumuman #$id'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(Routes.announcementOf(id)),
+      ),
+    );
+  }
+}
+
+class _DebugPanel extends ConsumerWidget {
+  const _DebugPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _PushStatusLabel(),
+            const SizedBox(height: 4),
+            ValueListenableBuilder<String?>(
+              valueListenable: latestFcmToken,
+              builder: (_, token, _) => Text('FCM token: ${maskToken(token)}'),
+            ),
+            const _TopicSubscriptionSwitch(),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () => ref.invalidate(pushSetupProvider),
+                  child: const Text('Ulangi setup FCM'),
+                ),
+                const _ApiCheckButton(),
+              ],
+            ),
+            const _ApiCheckMessage(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PushStatusLabel extends ConsumerWidget {
+  const _PushStatusLabel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(
+      pushSetupProvider.select(
+        (push) => push.when(
+          data: (value) => switch (value) {
+            PushStatus.ready => 'siap',
+            PushStatus.permissionDenied => 'izin notifikasi ditolak',
+            PushStatus.firebaseNotConfigured => 'Firebase belum dikonfigurasi',
+          },
+          loading: () => 'menyiapkan...',
+          error: (error, _) => 'gagal: ${friendlyErrorMessage(error)}',
+        ),
+      ),
+    );
+
+    return Text('Status FCM: $status');
+  }
+}
+
+class _TopicSubscriptionSwitch extends ConsumerStatefulWidget {
+  const _TopicSubscriptionSwitch();
+
+  @override
+  ConsumerState<_TopicSubscriptionSwitch> createState() =>
+      _TopicSubscriptionSwitchState();
+}
+
+class _TopicSubscriptionSwitchState
+    extends ConsumerState<_TopicSubscriptionSwitch> {
+  bool _subscribed = true;
+
+  Future<void> _toggleTopic(bool value) async {
+    try {
+      if (value) {
+        await subscribeTopic();
+      } else {
+        await unsubscribeTopic();
+      }
+      if (mounted) setState(() => _subscribed = value);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gagal ubah langganan: ${friendlyErrorMessage(error)}',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = ref.watch(
+      pushSetupProvider.select((push) => push.value == PushStatus.ready),
+    );
+
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Topik $topicPengumuman'),
+      value: _subscribed,
+      onChanged: ready ? _toggleTopic : null,
+    );
+  }
+}
+
+class _ApiCheckButton extends ConsumerWidget {
+  const _ApiCheckButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLoading = ref.watch(
+      checkApiProvider.select((state) => state.isLoading),
+    );
+    return OutlinedButton(
+      onPressed: isLoading
+          ? null
+          : () => ref.read(checkApiProvider.notifier).check(),
+      child: const Text('Tes API (401/offline)'),
+    );
+  }
+}
+
+class _ApiCheckMessage extends ConsumerWidget {
+  const _ApiCheckMessage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final message = ref.watch(
+      checkApiProvider.select(
+        (state) => state.isLoading ? null : checkApiMessage(state),
+      ),
+    );
+
+    if (message == null || message.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text('API: $message'),
+    );
+  }
+}
